@@ -1,7 +1,7 @@
 'use client'
 import React,{useEffect,useContext,useState as state,useId,useRef,createContext} from 'react'
 import {LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText,Plus,CalendarDays,Database,Menu,X,CloudCheck,CloudOff,CircleHelp,RefreshCcw,LoaderCircle,Layers3,CheckCircle2,FlaskConical,ChevronDown,ChevronLeft,ChevronRight,Expand,CircleCheckBig,Diameter,Pill,FileSearch,Search,ZoomIn,ZoomOut,Maximize2,Download,MoreHorizontal,Copy,NotebookPen,Trash2,ClipboardList,Eye,SlidersHorizontal,FileText,ImagePlus,Check,Info,Save,Lightbulb} from 'lucide-react'
-import {methods,concerns,formula,reportFormula,reportProcess,uv,release,reportGroups,sections,phaseOf,updateField,activeFields,normalizeRecord,filterMethods,unit,val,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
+import {methods,concerns,formula,reportFormula,reportProcess,metrics,measurementNotes,uv,release,reportGroups,sections,phaseOf,updateField,activeFields,normalizeRecord,filterMethods,unit,val,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
 const C=createContext(null),useLab=()=>useContext(C)
 const nav=['实验概览','批次记录','批次对比','显微图库','问题分析','操作规程'],icons=[LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText]
 async function api(q='',body,method=body?'POST':'GET'){
@@ -102,12 +102,14 @@ function ReleaseChart({rows}){
  return <div className="releasechart"><h3>累积释放率随时间变化</h3><Plot times={times} labels={times.map(t=>t+'h')} full={times.map(t=>t+' 小时')} series={series.map((s,i)=>({name:s.name,unit:'%',color:colors[i%colors.length],a:times.map(t=>mean(s.list.filter(d=>+d.t===t).map(d=>+d.val)))}))}/><small>相同批次、介质和时间的平行测值取平均。</small></div>
 }
 function Dash({data}){
- const {go,zoom,view,demo}=useLab(),[metric,change]=state(data.some(r=>has(r.f.ee)||has(r.f.rec))?'0':data.some(r=>has(r.f.size))?'2':data.some(r=>has(r.f.dl))?'3':'0')
- const defs=[['ee','包封率','%'],['rec','回收率','%'],['size','平均粒径','μm'],['dl','载药量','%']]
- const selected=metric==='0'?defs.slice(0,2):[defs[+metric]]
+ const {go,zoom,view,demo}=useLab()
+ const trends=[['包封率与收率',metrics.slice(2)],['实际与理论载药量',metrics.slice(0,2)],['平均粒径',[['size','平均粒径','μm']]]]
+ if(data.some(r=>has(r.f.rec)))trends.push(['历史回收率',[['rec','回收率','%']]])
+ const [metric,change]=state(()=>String(Math.max(0,trends.findIndex(([,defs])=>data.some(r=>defs.some(([k])=>has(r.f[k])))))))
+ const selected=(trends[metric]||trends[0])[1]
  const list=data.filter(r=>selected.some(([k])=>has(r.f[k]))).slice(0,10).reverse()
  const [idx,set]=state(0),items=slides(data).slice(0,12),n=items.length,i=idx%n,s=items[i]
- return <><Stats data={data}/><div className="dashgrid"><section className="panel trend"><div className="phead" title="最近 10 个有测值的批次"><h2>表征趋势</h2><Pick title="选择指标" cls="smallpick" v={metric} opts={[['0','包封率与回收率'],['2','平均粒径'],['3','载药量']]} set={change}/></div>
+ return <><Stats data={data}/><div className="dashgrid"><section className="panel trend"><div className="phead" title="最近 10 个有测值的批次"><h2>表征趋势</h2><Pick title="选择指标" cls="smallpick" v={metric} opts={trends.map(([name],i)=>[String(i),name])} set={change}/></div>
  <Plot key={metric} labels={list.map(r=>r.f.date.slice(5).replace('-','/'))} full={list.map(r=>r.f.code+' · '+r.f.date.slice(5))} series={selected.map(([k,name,unit],i)=>({name,unit,color:colors[i],a:list.map(r=>r.f[k])}))}/></section>
  <section className="panel micro"><div className="phead"><h2>显微图像</h2><button className="link" onClick={()=>go(3)}>查看图库</button></div>
  {s?<div className="stage"><button className="fill" onClick={()=>zoom(items,i)} title="放大显微图像"><img alt={s.p.caption||s.r.f.code} src={src(s.p)}/></button><div className="shade"/>
@@ -116,8 +118,8 @@ function Dash({data}){
  </section></div><Records recent={data}/></>
 }
 function Fields({defs,f,change}){
- const placeholders={plga:'输入 PLGA 型号',recipe:'补充其他配方信息',other:'补充其他工艺参数',scope:'仪器类型、倍率',range:'如 D10、D50、D90',medium:'如水、石蜡油',test:'记录计算分母、称样量和校正方式',seen:'记录形态、碎片、复分散过程和观察时间',problem:'异常出现的阶段和现象',action:'相对上一批调整了哪些条件'}
- return <div className={'fields'+(defs===formula?' formulation':'')}>{defs.map(d=>{
+ const placeholders={plga:'输入 PLGA 型号',recipe:'补充其他配方信息',other:'补充其他工艺参数',scope:'仪器类型、倍率',range:'如 D10、D50、D90',medium:'如水、石蜡油',seen:'记录形态、碎片、复分散过程和观察时间',problem:'异常出现的阶段和现象',action:'相对上一批调整了哪些条件'}
+ return <div className={'fields'+(defs===formula?' formulation':defs===metrics?' metrics':'')}>{defs.map(d=>{
   const [k,label,kind]=d,wide=['area','long'].includes(kind),id='f-'+k
   const phase=k==='inner'||k==='outer'
   const disabled=!!phaseOf[k]&&f[phaseOf[k]]==='无'
@@ -149,7 +151,7 @@ function Photos({photos,update,error}){
  return <section className="uploads"><h3>显微图片</h3><label className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();add(e.dataTransfer.files)}}><ImagePlus/><b>选择或拖入图片</b><small>每批最多 24 张，单张不超过 15 MB，支持 JPG、PNG、WebP</small><input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={e=>{add(e.target.files);e.target.value=''}}/></label>
  {photos.map((p,i)=><div key={p.key}><img src={src(p)} alt={p.caption}/><input aria-label="图片说明" placeholder="观察时间、倍率或说明" maxLength={1024} value={p.caption} onChange={e=>update(photos.map((q,j)=>i===j?{...q,caption:e.target.value}:q))}/><button title="移除图片" className="square danger" onClick={()=>{if(p.preview)URL.revokeObjectURL(p.preview);update(photos.filter((_,j)=>i!==j))}}><X/></button></div>)}</section>
 }
-function Editor({initial,close,saved}){
+function Editor({initial,close,saved,supplement=false}){
  const {demo,list}=useLab(),[r,set]=state(initial),[tab,page]=state(0),[error,err]=state(''),[busy,wait]=state(''),[confirm,ask]=state('')
  const {f,sop}=r,parts=sections(r,true),body=useRef(),active=useRef(r),uploaded=useRef(new Map())
  active.current=r
@@ -160,6 +162,14 @@ function Editor({initial,close,saved}){
  const auto=flags({...r,flags:[]})
  async function save(){
  if(busy)return
+ if(supplement){
+ if(r.release.some(a=>+a.val<0||+a.t<0))return err('释放时间和累积释放率不能是负数。')
+ const used=row=>Object.values(row).some(v=>v.trim())
+ err('');wait('正在保存…')
+ try{saved(await api('',{...r,uv:r.uv.filter(used),release:r.release.filter(used)}))}
+ catch(e){err(e.message);wait('')}
+ return
+ }
  if(!f.code?.trim()||!f.date||!f.method)return visit(0,'请填写日期、'+(sop?'规程名称':'批次编号')+'和制备工艺。',!f.code?.trim()?'code':'date')
  if(list.some(t=>t.id!==r.id&&t.sop===sop&&t.f.code.toLowerCase()===f.code.trim().toLowerCase()))return visit(0,'编号或规程名称重复，请修改。','code')
  if(sop&&!f.steps?.trim())return visit(0,'请填写操作步骤。','steps')
@@ -170,7 +180,6 @@ function Editor({initial,close,saved}){
  }
  if(!sop){
  if(flags(r).includes('没有成球')&&f.shape&&f.shape!=='没有成球'||['debris','shape','disp','clump'].some((k,i)=>f[k]&&r.flags.includes(concerns[i])&&f[k]!==concerns[i]))return visit(5,'问题标签与显微观察不一致，请核对成球、碎片和分散等记录。')
- if(r.release.some(a=>+a.val<0||+a.t<0))return visit(4,'释放时间和累积释放率不能是负数。')
  }
  err('');wait('正在保存…')
  try{
@@ -185,18 +194,20 @@ function Editor({initial,close,saved}){
  photos.push({key,caption:p.caption})
  }
  wait('正在保存…')
- const used=row=>Object.values(row).some(v=>v.trim())
- saved(await api('',{...r,f:fields,photos,uv:r.uv.filter(used),release:r.release.filter(used)}))
+ saved(await api('',{...r,f:fields,photos}))
  }catch(e){err(e.message);wait('')}
  }
  const generate=()=>{change('steps',steps(f));ask('')}
- return <><Modal cls="editor" title={(r.rev?'编辑':'新建')+(sop?'操作规程':'批次')} close={cancel} locked={!!busy} foot={<>
- <div className={'message '+(error?'danger':'')}>{error||(demo?'保存到「我的实验」':'带 * 的项目为必填项')}</div>
+ return <><Modal cls="editor" title={supplement?'补充测定 · '+f.code:(r.rev?'编辑':'新建')+(sop?'操作规程':'批次')} close={cancel} locked={!!busy} foot={<>
+ <div className={'message '+(error?'danger':'')}>{error||(supplement?'':demo?'保存到「我的实验」':'带 * 的项目为必填项')}</div>
  <button className="btn" disabled={!!busy} onClick={cancel}>取消</button>
- {tab<parts.length-1&&<button className="btn" disabled={!!busy} onClick={()=>visit(tab+1)}>下一步</button>}
- <button className="btn primary" disabled={!!busy} onClick={save}><Save size={16}/>{busy||(sop?'保存规程':'保存批次')}</button></>}>
- <div className="tabs">{parts.map(([p],i)=><button key={p} className={tab===i?'current':''} disabled={!!busy} onClick={()=>visit(i)}>{p}</button>)}</div>
+ {!supplement&&tab<parts.length-1&&<button className="btn" disabled={!!busy} onClick={()=>visit(tab+1)}>下一步</button>}
+ <button className="btn primary" disabled={!!busy} onClick={save}><Save size={16}/>{busy||(supplement?'保存测定':sop?'保存规程':'保存批次')}</button></>}>
+ {!supplement&&<div className="tabs">{parts.map(([p],i)=><button key={p} className={tab===i?'current':''} disabled={!!busy} onClick={()=>visit(i)}>{p}</button>)}</div>}
  <div className="mbody" ref={body}><fieldset disabled={!!busy}>
+ {supplement?<><Fields defs={measurementNotes} f={f} change={change}/>
+ <Matrix title="紫外测定" defs={uv} rows={r.uv} update={uv=>set({...r,uv})}/>
+ <Matrix title="药物释放" defs={release} rows={r.release} update={release=>set({...r,release})}/></>:<>
  {tab===0&&(demo||f.origin)&&<div className="note"><Info size={17}/><span>{f.origin?'来源为 '+f.origin+'，已带入处方和工艺。':''}{demo?'当前浏览的是示例，保存后将进入「我的实验」。':''}</span></div>}
  {tab===0&&sop&&<div className="row"><h3>规程内容</h3><button className="link" onClick={()=>f.steps?ask('replace'):generate()}><ClipboardList size={16}/>根据配方和工艺生成步骤</button></div>}
  {!tab&&f.protocol&&<details><summary>查看引用的操作规程</summary><p className="prose">{f.protocol}</p><p>{f.accept}</p></details>}
@@ -205,13 +216,15 @@ function Editor({initial,close,saved}){
  return <button key={c} className={'chip '+(on?'chosen':'')} disabled={on&&!r.flags.includes(c)} onClick={()=>set({...r,flags:on?r.flags.filter(v=>v!==c):[...r.flags,c]})}>{on&&<Check size={14}/>}{c}</button>})}</div><p className="muted">自动识别的标签会随显微观察结果更新。</p></>}
  <Fields defs={parts[tab][1]} f={f} change={change}/>
  {tab===3&&<Photos photos={r.photos} error={err} update={photos=>set({...r,photos})}/>}
- {tab===4&&<><Matrix title="紫外测定" defs={uv} rows={r.uv} update={uv=>set({...r,uv})}/><Matrix title="药物释放" defs={release} rows={r.release} update={release=>set({...r,release})}/></>}
+ </>}
  </fieldset></div></Modal>
  {confirm&&<Modal cls="small" title={confirm==='leave'?'放弃未保存的修改？':'重新生成操作步骤？'} close={()=>ask('')} foot={<><button className="btn" onClick={()=>ask('')}>继续编辑</button><button className="btn primary" onClick={confirm==='leave'?close:generate}>{confirm==='leave'?'放弃修改':'重新生成'}</button></>}><div className="mbody">{confirm==='leave'?'关闭后，本次修改和新选的图片将丢失。':'将用当前配方和工艺覆盖步骤文本，其他字段会保留。'}</div></Modal>}</>
 }
-function Detail({r,close}){
+function Detail({r,close,saved}){
+ const [supplement,openSupplement]=state(false)
  const {demo,add,edit,remove,compare,zoom}=useLab(),{f,sop}=r
  function exportSop(){download(f.code+'.txt',[(demo?'示例':'')+'标准操作规程',...sections(r).map(([name,ds])=>name+'\n'+ds.filter(d=>f[d[0]]).map(d=>d[1]+'　'+val(f,d)).join('\n')),f.origin?'来源批次　'+f.origin:''].join('\n\n'))}
+ if(supplement)return <Editor initial={r} supplement close={()=>openSupplement(false)} saved={row=>{openSupplement(false);saved(row)}}/>
  return <Modal cls="details" title={<>{f.code}{demo&&<small>示例数据</small>}</>} close={close} foot={<>
  {!demo&&<button className="square danger push" title="删除记录" onClick={()=>remove(r)}><Trash2/></button>}
  {sop?<button className="btn" onClick={exportSop}><Download size={16}/>导出规程</button>:<><button className="btn" onClick={()=>compare([r.id])}><Columns2 size={16}/>对比</button><button className="btn" onClick={()=>add(r,true)}><ClipboardList size={16}/>生成规程</button></>}
@@ -222,9 +235,11 @@ function Detail({r,close}){
  {sections(r).map(([title,ds],i)=><section className="part" key={title}><h3>{title}{!i&&!sop&&<Status r={r}/>}</h3>
  {i===5&&<div className="chips">{flags(r).map(c=><span key={c} className="chip warn">{c}</span>)}</div>}
  <dl>{ds.filter(d=>f[d[0]]?.trim()).map(d=><div key={d[0]} className={['area','long'].includes(d[2])?'wide':''}><dt>{d[1]}</dt><dd>{val(f,d)}</dd></div>)}</dl>
- {!ds.some(d=>f[d[0]])&&!(i===5&&flags(r).length)&&!(i===4&&(r.uv.length||r.release.length))&&<small>未填写</small>}
- {i===4&&<><Matrix title="紫外测定" defs={uv} rows={r.uv}/><Matrix title="药物释放" defs={release} rows={r.release}/><ReleaseChart rows={[r]}/></>}
+ {!ds.some(d=>f[d[0]])&&!(i===5&&flags(r).length)&&<small>未填写</small>}
  </section>)}
+ {!sop&&(!demo||r.uv.length>0||r.release.length>0)&&<section className="part">
+ <div className="row"><h3>紫外测定与药物释放</h3>{!demo&&<button className="link" onClick={()=>openSupplement(true)}><NotebookPen size={16}/>补充测定</button>}</div>
+ <Matrix title="紫外测定" defs={uv} rows={r.uv}/><Matrix title="药物释放" defs={release} rows={r.release}/><ReleaseChart rows={[r]}/></section>}
  {f.protocol&&<section className="part"><h3>引用的操作规程</h3><p className="prose">{f.protocol}</p><p>{f.accept}</p></section>}</div></Modal>
 }
 function Selection(){
@@ -250,7 +265,7 @@ function Records({recent}){
  <button className={'btn '+(more||from||until?'chosen':'')} onClick={()=>toggle(!more)}><SlidersHorizontal size={16}/>更多筛选</button></div>
  {more&&<div className="filters dates"><label>从<input type="date" value={from} onChange={e=>{since(e.target.value);page(0)}}/></label><label>到<input type="date" value={until} onChange={e=>{to(e.target.value);page(0)}}/></label><Pick title="排序" v={order} opts={['日期降序','日期升序','编号升序']} set={sort}/><button className="link" onClick={reset}>重置筛选</button></div>}</>}
  {rows.length?<div className="scroll"><table className="records"><thead><tr><th className="cc"><input aria-label="选择本页前四批" title="选择本页前四批" type="checkbox" checked={rows.slice(0,4).every(r=>ids.includes(r.id))} onChange={e=>setIds(e.target.checked?rows.slice(0,4).map(r=>r.id):[])}/></th>
- <th>批次编号</th><th>实验日期</th><th>制备工艺</th><th>药物名称</th><th>粒径 <small>(μm)</small></th><th>载药量 <small>(%)</small></th><th>观察结果</th><th>操作</th></tr></thead><tbody>
+ <th>批次编号</th><th>实验日期</th><th>制备工艺</th><th>药物名称</th><th>粒径 <small>(μm)</small></th><th>实际载药量 <small>(%)</small></th><th>观察结果</th><th>操作</th></tr></thead><tbody>
  {rows.map(r=><tr key={r.id} className={ids.includes(r.id)?'marked':''} onClick={()=>view(r)}><td className="cc"><CheckBox r={r}/></td><td><button className="code">{r.f.code}</button><small className="phone">{r.f.date} · {r.f.method}</small></td>
  <td>{r.f.date}</td><td>{r.f.method}</td><td className="drug" title={r.f.drug}>{r.f.drug||'—'}</td><td>{r.f.size||'—'}</td><td>{r.f.dl||'—'}</td><td><Status r={r}/></td><td><button className="square" title={'查看批次操作 '+r.f.code}><MoreHorizontal/></button></td></tr>)}</tbody></table></div>:<Empty title={data.length?'没有符合条件的批次':'还没有实验批次'} desc={data.length?'请调整日期或筛选条件。':'从首批实验开始，逐步补充处方和表征结果。'}>{data.length?!recent&&<button className="link" onClick={reset}>重置筛选</button>:<button className="btn primary" onClick={()=>add()}><Plus size={16}/>新建批次</button>}</Empty>}
  {!recent&&total>1&&<div className="pagination"><button className="square" aria-label="上一页" disabled={!cur} onClick={()=>page(cur-1)}><ChevronLeft/></button>{cur+1} / {total}<button className="square" aria-label="下一页" disabled={cur+1>=total} onClick={()=>page(cur+1)}><ChevronRight/></button></div>}</section>
@@ -314,7 +329,7 @@ function Analysis(){
 function Guide({close}){
  return <Modal cls="picker help" title="使用指南" close={close}><div className="mbody">
  <h3>从示例切换到我的实验</h3><p>首次打开且没有个人记录时显示示例。用标题旁的数据菜单切换工作区。示例批次和模拟图片只展示功能，所有新建记录都会保存在「我的实验」。</p>
- <h3>记录实验</h3><p>只需日期、编号和制备工艺即可保存批次。点击批次编号，选择「编辑批次」可陆续补充显微图、紫外测定和释放记录。百分数直接录入测定值，建议写明分母和处理方法。各行紫外测定可记录不同方法的结果，概览使用批次汇总值。</p>
+ <h3>记录实验</h3><p>只需日期、编号和制备工艺即可保存批次。点击批次编号，选择「编辑批次」补充显微图和表征数据。实际载药量、理论载药量、包封率、药物收率和微球收率均按百分比填写，例如 8.2% 填 8.2。未测的项目可留空。保存后，在批次详情中选择「补充测定」记录紫外测定和药物释放数据。</p>
  <h3>查看趋势和横向对比</h3><p>成球良好率按已记录成球情况的批次统计，均值跳过缺测。趋势图展示最近 10 个有对应数值的批次，点选曲线查看批次。勾选 2 至 4 个批次可对比参数、图像和释放曲线。</p>
  <h3>查找问题</h3><p>显微观察将同步生成对应问题标签，也可以在「问题与结论」补选。「全是碎片」同时计入「没有成球」。分析使用结构化观察和问题标签，自由文本可用批次搜索查找。建议先限定同一种药物和工艺。</p>
  <h3>复用条件</h3><p>在批次详情生成操作规程，核对步骤并补充验收标准后再保存。复用处方或规程会创建独立批次，保留来源，不带入原来的图片和表征结果。</p>
@@ -379,7 +394,7 @@ export default function Lab(){
  {!loaded?<div className="loading"><LoaderCircle/>正在载入实验记录…</div>:<div key={String(demo)+page+'-'+key} className="page">
  {page===0&&<Dash key={period} data={recent}/>}{page===1&&<Records/>}{page===2&&<Compare/>}{page===3&&<Gallery/>}{page===4&&<Analysis/>}{page===5&&<Protocols/>}
  </div>}</div></main>
- {detail&&<Detail r={detail} close={()=>view(null)}/>}
+ {detail&&<Detail r={detail} saved={saved} close={()=>view(null)}/>}
  {draft&&<Editor initial={draft} saved={saved} close={()=>write(null)}/>}
  {viewer&&<Viewer {...viewer} close={()=>light(null)}/>}
  {help&&<Guide close={()=>guide(false)}/>}

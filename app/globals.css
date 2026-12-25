@@ -408,3 +408,13 @@ dd,.prose,.strip small{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:389px){
  .editor .formulation>.field:not(.wide){grid-column:1/-1}
 }
+
+/* 两项载药量并列，三项百分率在下一行。 */
+@media(min-width:641px){
+ .fields.metrics{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .metrics>.field{grid-column:span 2}
+ .metrics>.field:nth-child(-n+2){grid-column:span 3}
+}
+@media(max-width:640px){
+ .metrics>.field[data-key=ee]{grid-column:1/-1}
+}
