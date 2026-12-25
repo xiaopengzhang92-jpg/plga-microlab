@@ -2,9 +2,12 @@
 import React,{useEffect,useContext,useState as state,useId,useRef,createContext} from 'react'
 import {LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText,Plus,CalendarDays,Database,Menu,X,CloudCheck,CloudOff,CircleHelp,RefreshCcw,LoaderCircle,Layers3,CheckCircle2,FlaskConical,ChevronDown,ChevronLeft,ChevronRight,Expand,CircleCheckBig,Diameter,Pill,FileSearch,Search,ZoomIn,ZoomOut,Maximize2,Download,MoreHorizontal,Copy,NotebookPen,Trash2,ClipboardList,Eye,SlidersHorizontal,FileText,ImagePlus,Check,Info,Save,Lightbulb} from 'lucide-react'
 import {methods,concerns,formula,reportFormula,reportProcess,metrics,measurementNotes,uv,release,reportGroups,sections,phaseOf,updateField,activeFields,normalizeRecord,filterMethods,unit,val,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
+import {browserStore} from './browser-store'
+const localMode=process.env.NEXT_PUBLIC_LAB_BROWSER==='1'
 const C=createContext(null),useLab=()=>useContext(C)
 const nav=['实验概览','批次记录','批次对比','显微图库','问题分析','操作规程'],icons=[LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText]
 async function api(q='',body,method=body?'POST':'GET'){
+ if(localMode)return browserStore(method,body)
  let res
  try{res=await fetch('/api/lab'+q,{cache:'no-store',method,headers:{'X-Lab':'1',...body&&!(body instanceof File)?{'Content-Type':'application/json'}:{}},body:body instanceof File?body:JSON.stringify(body)})}
  catch{throw new Error('网络连接异常，请稍后重试。')}
@@ -183,6 +186,11 @@ function Editor({initial,close,saved,supplement=false}){
  }
  err('');wait('正在保存…')
  try{
+ if(localMode){
+ const photos=r.photos.map(p=>p.file?{...p,key:r.id+'/'+p.key}:p)
+ saved(await browserStore('POST',{...r,f:fields,photos}))
+ return
+ }
  const photos=[]
  for(const [i,p] of r.photos.entries()){
  let key=p.key
@@ -333,7 +341,7 @@ function Guide({close}){
  <h3>查看趋势和横向对比</h3><p>成球良好率按已记录成球情况的批次统计，均值跳过缺测。趋势图展示最近 10 个有对应数值的批次，点选曲线查看批次。勾选 2 至 4 个批次可对比参数、图像和释放曲线。</p>
  <h3>查找问题</h3><p>显微观察将同步生成对应问题标签，也可以在「问题与结论」补选。「全是碎片」同时计入「没有成球」。分析使用结构化观察和问题标签，自由文本可用批次搜索查找。建议先限定同一种药物和工艺。</p>
  <h3>复用条件</h3><p>在批次详情生成操作规程，核对步骤并补充验收标准后再保存。复用处方或规程会创建独立批次，保留来源，不带入原来的图片和表征结果。</p>
- <h3>保存与导出</h3><p>保存后，记录和上传的图片将关联到当前账号。批次记录页可将筛选结果导出为表格，原图可在放大查看时单独下载。</p></div></Modal>
+ <h3>保存与导出</h3><p>{localMode?'批次、图片和规程仅保存在当前网址的此浏览器中。同一浏览器的使用者能看到记录。清除网站数据会删除记录，请及时备份。':'保存后，记录和上传的图片将关联到当前账号。'}批次记录页可将筛选结果导出为表格，原图可在放大查看时单独下载。</p></div></Modal>
 }
 export default function Lab(){
  const [list,setList]=state([]),[loaded,ready]=state(false),[fail,setFail]=state(''),[demo,demoOn]=state(true)
@@ -385,11 +393,12 @@ export default function Lab(){
  <nav><div className="navlabel">实验管理</div>{[0,1,2,3].map(navItem)}<div className="navlabel second">分析与优化</div>{[4,5].map(navItem)}</nav>
  <div className="sidebottom"><svg className="sideart" viewBox="0 0 220 118" aria-hidden="true">{Array.from({length:14},(_,i)=><path key={i} d={'M-20 '+(20+i*4)+' C50 '+(135-i*4)+' 130 '+(-24+i*9)+' 240 '+(56+i*2)} stroke="currentColor" strokeWidth="1" strokeDasharray="1 4" strokeLinecap="round" fill="none"/>)}</svg>
  <button className="navitem" onClick={()=>{menu(false);guide(true)}}><CircleHelp size={20}/>使用指南</button>
- <div className="workspace"><div className="av"><FlaskConical size={20}/></div><div><strong>个人实验空间</strong><small>{fail?<><CloudOff size={14}/>连接异常</>:loaded?<><CloudCheck size={14}/>已同步</>:<><LoaderCircle size={14}/>同步中</>}</small></div></div></div></aside>
+ <div className="workspace"><div className="av"><FlaskConical size={20}/></div><div><strong>个人实验空间</strong><small>{fail?<><CloudOff size={14}/>连接异常</>:loaded?<>{localMode?<><Database size={14}/>仅本机保存</>:<><CloudCheck size={14}/>已同步</>}</>:<><LoaderCircle size={14}/>读取中</>}</small></div></div></div></aside>
  <main><div className="inner"><header><div className="heading"><button className="square mobileToggle" aria-label="打开菜单" onClick={()=>menu(true)}><Menu/></button><h1>{nav[page]}</h1>
  <Pick cls={'source '+(demo?'':'real')} icon={<Database size={14}/>} title="选择数据来源" opts={[['demo','示例数据'],['real','我的实验']]} v={demo?'demo':'real'} set={v=>switchData(v==='demo')}/></div>
  <div className="headtools">{page===0&&<Pick cls="period" icon={<CalendarDays size={17}/>} title="概览时间范围" v={period} opts={[['all','全部时间'],['7','近 7 天'],['30','近 30 天'],['90','近 90 天']]} set={range}/>}
- <button className="btn primary create" disabled={!loaded} onClick={()=>add(undefined,page===5)}><Plus size={19}/>{page===5?'新建规程':'新建批次'}</button></div></header>
+ <button className="btn primary create" disabled={!loaded||!!fail} onClick={()=>add(undefined,page===5)}><Plus size={19}/>{page===5?'新建规程':'新建批次'}</button></div></header>
+ {localMode&&<div className="note"><Info size={17}/><span>数据仅保存在此浏览器，不与其他设备或原站同步。清除网站数据前，请导出记录并下载原图。</span></div>}
  {fail&&<div className="note error"><CloudOff size={18}/>{fail} 当前只显示已载入的内容。<button className="link" onClick={load}><RefreshCcw size={15}/>重新连接</button></div>}
  {!loaded?<div className="loading"><LoaderCircle/>正在载入实验记录…</div>:<div key={String(demo)+page+'-'+key} className="page">
  {page===0&&<Dash key={period} data={recent}/>}{page===1&&<Records/>}{page===2&&<Compare/>}{page===3&&<Gallery/>}{page===4&&<Analysis/>}{page===5&&<Protocols/>}

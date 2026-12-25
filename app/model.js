@@ -83,7 +83,7 @@ export const val=(f,d)=>f[d[0]]?.trim()?(f[d[0]].trim()+' '+unit(d)).trim():'—
 export const read=(f,ds)=>ds.filter(d=>f[d[0]]?.trim()).map(d=>d[1]+' '+val(f,d)).join('，')
 export const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
 export const ordered=a=>[...a].sort((a,b)=>b.f.date.localeCompare(a.f.date)||b.f.code.localeCompare(a.f.code,'zh-CN',{numeric:true}))
-export const src=p=>p.preview||(p.key.startsWith('demo-')?'/'+p.key+'.webp':'/api/lab?image='+encodeURIComponent(p.key))
+export const src=p=>p.preview||p.localUrl||(p.key.startsWith('demo-')?'/'+p.key+'.webp':'/api/lab?image='+encodeURIComponent(p.key))
 export const slides=rows=>rows.flatMap(r=>r.photos.map(p=>({p,r})))
 export const has=v=>v!=null&&String(v).trim()!==''&&Number.isFinite(+v)
 export const fmt=(v,n=1)=>v==null?'—':String(+v.toFixed(n))

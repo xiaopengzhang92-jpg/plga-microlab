@@ -1,3 +1,17 @@
+# 微球实验室 · PLGA 制备与表征
+
+按批次记录处方、工艺、显微照片、表征指标和实验结论，支持批次对比、问题分析和操作规程管理。
+
+## Vercel 部署
+
+选择仓库根目录和 Next.js 预设，保持输出目录默认。构建命令为 `npm run build`，使用标准 Next.js 构建生成 `.next/routes-manifest.json`。不要把输出目录改成 `dist` 或 `dist/client`。在 Linux 或 macOS 下可用 `npm ci`、`npm run build`、`npm run start:vercel` 依次安装、构建和预览。
+
+**数据仅保存在当前浏览器。** Vercel 版使用 IndexedDB 保存记录、原图和规程，无需配置云端密钥，不提供账号隔离或跨设备同步。请使用固定的正式域名。预览域名、其他设备、其他浏览器与原 Sites 站点的数据相互独立。同一浏览器配置的其他使用者可以看到本地数据。清除网站数据、使用隐私模式或浏览器回收存储空间可能导致记录丢失。重要数据请另行备份，CSV 不包含原图，原图和规程需分别下载。
+
+## Sites 部署
+
+原 Sites 版由 vinext 构建，使用平台身份、D1 和 R2。运行 `npm run build:sites` 生成 Worker 构建产物。下方模板说明仅适用于 Sites 环境。
+
 # vinext-starter
 
 A clean full-stack starter running on [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and Drizzle support.
@@ -107,7 +121,7 @@ Use SIWC for account pages, user-specific dashboards, saved records, and write a
 
 ## Local D1 migrations
 
-For a D1-backed local preview, generate SQL with `npm run db:generate`. Build once through the Sites skill's build entrypoint (or `npm run build` for standalone use) to generate `dist/server/wrangler.json`, rebuilding if bindings change. From the project root, apply each pending migration in order:
+For a D1-backed local preview, generate SQL with `npm run db:generate`. Build once through the Sites skill's build entrypoint (or `npm run build:sites` for standalone use) to generate `dist/server/wrangler.json`, rebuilding if bindings change. From the project root, apply each pending migration in order:
 
 ```sh
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_example.sql
@@ -119,7 +133,7 @@ Replace the filename with the pending migration and `DB` with your D1 binding na
 
 - `npm run install:ci`: perform the one locked dependency install
 - `npm run dev`: start the Vite/Vinext development server
-- `npm run build`: build the deployable Sites artifact
+- `npm run build:sites`: build the deployable Sites artifact
 - `npm run start`: preview the built Worker locally with D1/R2 support
 - `npm run db:generate`: generate Drizzle migrations after schema changes
 
