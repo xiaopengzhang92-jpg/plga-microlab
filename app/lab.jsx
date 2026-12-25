@@ -3,11 +3,12 @@ import React,{useEffect,useContext,useState as state,useId,useRef,createContext}
 import {LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText,Plus,CalendarDays,Database,Menu,X,CloudCheck,CloudOff,CircleHelp,RefreshCcw,LoaderCircle,Layers3,CheckCircle2,FlaskConical,ChevronDown,ChevronLeft,ChevronRight,Expand,CircleCheckBig,Diameter,Pill,FileSearch,Search,ZoomIn,ZoomOut,Maximize2,Download,MoreHorizontal,Copy,NotebookPen,Trash2,ClipboardList,Eye,SlidersHorizontal,FileText,ImagePlus,Check,Info,Save,Lightbulb} from 'lucide-react'
 import {methods,concerns,formula,reportFormula,reportProcess,metrics,measurementNotes,uv,release,reportGroups,sections,phaseOf,updateField,activeFields,normalizeRecord,filterMethods,unit,val,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
 import {browserStore} from './browser-store'
-const localMode=process.env.NEXT_PUBLIC_LAB_BROWSER==='1'
+import Account from './account'
+import {cloudStore,restorePhotos} from './cloud'
+const standalone=process.env.NEXT_PUBLIC_LAB_BROWSER==='1'
 const C=createContext(null),useLab=()=>useContext(C)
 const nav=['实验概览','批次记录','批次对比','显微图库','问题分析','操作规程'],icons=[LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText]
-async function api(q='',body,method=body?'POST':'GET'){
- if(localMode)return browserStore(method,body)
+async function sitesApi(q='',body,method=body?'POST':'GET'){
  let res
  try{res=await fetch('/api/lab'+q,{cache:'no-store',method,headers:{'X-Lab':'1',...body&&!(body instanceof File)?{'Content-Type':'application/json'}:{}},body:body instanceof File?body:JSON.stringify(body)})}
  catch{throw new Error('网络连接异常，请稍后重试。')}
@@ -155,7 +156,7 @@ function Photos({photos,update,error}){
  {photos.map((p,i)=><div key={p.key}><img src={src(p)} alt={p.caption}/><input aria-label="图片说明" placeholder="观察时间、倍率或说明" maxLength={1024} value={p.caption} onChange={e=>update(photos.map((q,j)=>i===j?{...q,caption:e.target.value}:q))}/><button title="移除图片" className="square danger" onClick={()=>{if(p.preview)URL.revokeObjectURL(p.preview);update(photos.filter((_,j)=>i!==j))}}><X/></button></div>)}</section>
 }
 function Editor({initial,close,saved,supplement=false}){
- const {demo,list}=useLab(),[r,set]=state(initial),[tab,page]=state(0),[error,err]=state(''),[busy,wait]=state(''),[confirm,ask]=state('')
+ const {demo,list,api,localMode}=useLab(),[r,set]=state(initial),[tab,page]=state(0),[error,err]=state(''),[busy,wait]=state(''),[confirm,ask]=state('')
  const {f,sop}=r,parts=sections(r,true),body=useRef(),active=useRef(r),uploaded=useRef(new Map())
  active.current=r
  useEffect(()=>{function leave(e){if(active.current!==initial){e.preventDefault();e.returnValue=''}}window.addEventListener('beforeunload',leave);return()=>{window.removeEventListener('beforeunload',leave);for(const p of active.current.photos)if(p.preview)URL.revokeObjectURL(p.preview)}},[initial])
@@ -186,9 +187,9 @@ function Editor({initial,close,saved,supplement=false}){
  }
  err('');wait('正在保存…')
  try{
- if(localMode){
+ if(standalone){
  const photos=r.photos.map(p=>p.file?{...p,key:r.id+'/'+p.key}:p)
- saved(await browserStore('POST',{...r,f:fields,photos}))
+ saved(await api('',{...r,f:fields,photos}))
  return
  }
  const photos=[]
@@ -335,6 +336,7 @@ function Analysis(){
  <section className="panel padded"><h2>涉及批次</h2>{[bad,good].map((rows,i)=><div key={i}><p>{i?'未见该问题':'出现该问题'}（{rows.length}）</p><div className="chips">{rows.map(r=><button key={r.id} className="chip" onClick={()=>view(r)}>{r.f.code}</button>)}</div></div>)}</section></>
 }
 function Guide({close}){
+ const {localMode}=useLab()
  return <Modal cls="picker help" title="使用指南" close={close}><div className="mbody">
  <h3>从示例切换到我的实验</h3><p>首次打开且没有个人记录时显示示例。用标题旁的数据菜单切换工作区。示例批次和模拟图片只展示功能，所有新建记录都会保存在「我的实验」。</p>
  <h3>记录实验</h3><p>只需日期、编号和制备工艺即可保存批次。点击批次编号，选择「编辑批次」补充显微图和表征数据。实际载药量、理论载药量、包封率、药物收率和微球收率均按百分比填写，例如 8.2% 填 8.2。未测的项目可留空。保存后，在批次详情中选择「补充测定」记录紫外测定和药物释放数据。</p>
@@ -344,6 +346,25 @@ function Guide({close}){
  <h3>保存与导出</h3><p>{localMode?'批次、图片和规程仅保存在当前网址的此浏览器中。同一浏览器的使用者能看到记录。清除网站数据会删除记录，请及时备份。':'保存后，记录和上传的图片将关联到当前账号。'}批次记录页可将筛选结果导出为表格，原图可在放大查看时单独下载。</p></div></Modal>
 }
 export default function Lab(){
+ return standalone?<Account>{(user,exit)=><Workspace key={user?.id||'local'} user={user} exit={exit}/>}</Account>:<Workspace/>
+}
+function Workspace({user,exit}){
+ const localMode=standalone&&!user
+ function api(q='',row,method=row?'POST':'GET'){
+  return !standalone?sitesApi(q,row,method):localMode?browserStore(method,row):cloudStore(user.id,method,row)
+ }
+ const [restoring,restore]=state(false)
+ async function importBackup(event){
+  const file=event.target.files?.[0]
+  event.target.value=''
+  if(!file)return
+  restore(true)
+  try{
+   const n=await restorePhotos(file,list,user.id)
+   switchData(false);await load();notice('已补齐 '+n+' 张原图')
+  }catch(e){notice(e instanceof SyntaxError?'请选择原站导出的备份文件。':e.message)}
+  finally{restore(false)}
+ }
  const [list,setList]=state([]),[loaded,ready]=state(false),[fail,setFail]=state(''),[demo,demoOn]=state(true)
  const [page,navigate]=state(0),[mobile,menu]=state(false),[period,range]=state('all'),[ids,setIds]=state([]),[key,redraw]=state(0)
  const [detail,view]=state(null),[draft,write]=state(null),[del,ask]=state(null),[removing,lock]=state(false),[error,err]=state(''),[help,guide]=state(false)
@@ -354,8 +375,8 @@ export default function Lab(){
  let after='',all=[]
  do{const out=await api(after?'?after='+encodeURIComponent(after):'');all=all.concat(out.list);after=out.after}while(after)
  setList(ordered(all.map(normalizeRecord)))
- let pref='';try{pref=localStorage.getItem('lab-source')||''}catch{}
- demoOn(pref?pref==='demo':!all.length)
+ let pref='';try{pref=localStorage.getItem(user?'lab-cloud-source':'lab-source')||''}catch{}
+ demoOn(pref?pref==='demo':!user&&!all.length)
  }catch(e){setFail(e.message)}finally{ready(true)}
  }
  useEffect(()=>{load()},[])
@@ -364,7 +385,7 @@ export default function Lab(){
  const data=demo?demoData:list.filter(r=>!r.sop),sops=demo?[demoSop]:list.filter(r=>r.sop)
  const last=demo?demoData[0].f.date:today(),recent=data.filter(r=>period==='all'||(r.f.date<=last&&Date.parse(r.f.date)>Date.parse(last)-Number(period)*86400000))
  function go(i){menu(false);view(null);navigate(i);window.scrollTo(0,0)}
- function switchData(d){demoOn(d);setIds([]);range('all');try{localStorage.setItem('lab-source',d?'demo':'real')}catch{}}
+ function switchData(d){demoOn(d);setIds([]);range('all');try{localStorage.setItem(user?'lab-cloud-source':'lab-source',d?'demo':'real')}catch{}}
  function select(id){
  if(ids.includes(id))setIds(ids.filter(k=>k!==id))
  else if(ids.length>=4)notice('一次最多对比 4 个批次。')
@@ -386,7 +407,7 @@ export default function Lab(){
  catch(e){err(e.message)}finally{lock(false)}
  }
  function navItem(i){const Icon=icons[i];return <button key={i} aria-current={page===i?'page':undefined} className={'navitem '+(page===i?'current':'')} onClick={()=>go(i)}><Icon size={20}/>{nav[i]}</button>}
- return <C.Provider value={{list,data,sops,demo,ids,select,setIds,go,compare,view,edit,add,zoom:(items,at)=>light({items,at}),remove:r=>{ask(r);err('')}}}>
+ return <C.Provider value={{api,localMode,list,data,sops,demo,ids,select,setIds,go,compare,view,edit,add,zoom:(items,at)=>light({items,at}),remove:r=>{ask(r);err('')}}}>
  {mobile&&<button className="veil" aria-label="关闭菜单" onClick={()=>menu(false)}/>}
  <aside className={mobile?'visible':''}>
  <div className="brand"><img src="/favicon.svg" alt=""/>微球实验室<button className="square mobileToggle" onClick={()=>menu(false)} aria-label="关闭"><X/></button></div>
@@ -398,6 +419,12 @@ export default function Lab(){
  <Pick cls={'source '+(demo?'':'real')} icon={<Database size={14}/>} title="选择数据来源" opts={[['demo','示例数据'],['real','我的实验']]} v={demo?'demo':'real'} set={v=>switchData(v==='demo')}/></div>
  <div className="headtools">{page===0&&<Pick cls="period" icon={<CalendarDays size={17}/>} title="概览时间范围" v={period} opts={[['all','全部时间'],['7','近 7 天'],['30','近 30 天'],['90','近 90 天']]} set={range}/>}
  <button className="btn primary create" disabled={!loaded||!!fail} onClick={()=>add(undefined,page===5)}><Plus size={19}/>{page===5?'新建规程':'新建批次'}</button></div></header>
+ {standalone&&<div className="cloudbar">
+ <span>{user?'私有云端 · '+user.email:'本机空间'}</span>
+ {user&&<button className="link" disabled={!loaded||restoring} onClick={load}><RefreshCcw size={15}/>刷新云端</button>}
+ <button className="link" disabled={restoring} onClick={exit}>{user?'退出登录':'登录云端'}</button></div>}
+ {user&&list.some(r=>r.pendingImages?.length>0)&&<div className="note"><Info size={17}/><div>批次数据已迁入，尚有 {list.reduce((n,r)=>n+(r.pendingImages?.length||0),0)} 张原图待补。请在原站「我的实验 → 批次记录」下载「备份含原图」，再选择该文件。仅补齐图片，保留云端修改。
+ <div><label className="link" style={{cursor:'pointer'}}>{restoring?'正在上传…':'选择原站备份文件'}<input type="file" accept=".json,application/json" hidden disabled={restoring} onChange={importBackup}/></label></div></div></div>}
  {localMode&&<div className="note"><Info size={17}/><span>数据仅保存在此浏览器，不与其他设备或原站同步。清除网站数据前，请导出记录并下载原图。</span></div>}
  {fail&&<div className="note error"><CloudOff size={18}/>{fail} 当前只显示已载入的内容。<button className="link" onClick={load}><RefreshCcw size={15}/>重新连接</button></div>}
  {!loaded?<div className="loading"><LoaderCircle/>正在载入实验记录…</div>:<div key={String(demo)+page+'-'+key} className="page">
