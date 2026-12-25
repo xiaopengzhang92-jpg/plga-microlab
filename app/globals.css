@@ -390,3 +390,21 @@ dd,.prose,.strip small{white-space:pre-wrap;overflow-wrap:anywhere}
  .legends{gap:8px 14px}.editor .fields{grid-template-columns:1fr}.tablepanel .phead .actions{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* 两个水相各占一行，外水相体积与浓度并列。 */
+.formulation{grid-template-columns:repeat(4,minmax(0,1fr))}
+.formulation>.field:not(.wide){grid-column:span 2}
+.formulation>.field[data-key=wo],.formulation>.field[data-key=outerConc]{grid-column:span 1}
+.phaseOptions{display:flex;gap:4px;border:1px solid #dce3e8;background:#f6f9fa;border-radius:9px;padding:3px;height:41px}
+.phaseOptions button{color:#556876;flex:1;border:1px solid transparent;border-radius:6px;font-size:.92rem}
+.phaseOptions button:hover{background:white}
+.phaseOptions button[aria-pressed=true]{border-color:#9cd9d0;background:var(--pale);color:var(--deep);font-weight:600}
+.field.inactive .box{background:#f4f6f8;color:#83919b}
+.field.inactive input{cursor:not-allowed}
+@media(max-width:640px){
+ .formulation>.field[data-key=outer]{grid-column:1/-1}
+ .formulation>.field[data-key=wo],.formulation>.field[data-key=outerConc]{grid-column:span 2}
+}
+@media(max-width:389px){
+ .editor .formulation>.field:not(.wide){grid-column:1/-1}
+}

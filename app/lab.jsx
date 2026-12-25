@@ -1,7 +1,7 @@
 'use client'
 import React,{useEffect,useContext,useState as state,useId,useRef,createContext} from 'react'
 import {LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText,Plus,CalendarDays,Database,Menu,X,CloudCheck,CloudOff,CircleHelp,RefreshCcw,LoaderCircle,Layers3,CheckCircle2,FlaskConical,ChevronDown,ChevronLeft,ChevronRight,Expand,CircleCheckBig,Diameter,Pill,FileSearch,Search,ZoomIn,ZoomOut,Maximize2,Download,MoreHorizontal,Copy,NotebookPen,Trash2,ClipboardList,Eye,SlidersHorizontal,FileText,ImagePlus,Check,Info,Save,Lightbulb} from 'lucide-react'
-import {methods,concerns,basic,formula,processDefs,obs,metrics,notes,uv,release,sopFirst,groups,sections,unit,val,read,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
+import {methods,concerns,formula,reportFormula,reportProcess,uv,release,reportGroups,sections,phaseOf,updateField,activeFields,normalizeRecord,filterMethods,unit,val,today,ordered,src,slides,has,fmt,mean,steps,fresh,flags,summary,match,risks,csv,demoData,demoSop} from './model'
 const C=createContext(null),useLab=()=>useContext(C)
 const nav=['实验概览','批次记录','批次对比','显微图库','问题分析','操作规程'],icons=[LayoutDashboard,NotebookText,Columns2,Images,ScanSearch,BookOpenText]
 async function api(q='',body,method=body?'POST':'GET'){
@@ -15,8 +15,8 @@ async function api(q='',body,method=body?'POST':'GET'){
 function download(name,data){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([data],{type:(name.endsWith('.csv')?'text/csv':'text/plain')+';charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
-function Pick({v,set,opts,title,empty,cls='',icon}){
- return <div className={'pick '+cls}>{icon}<select title={title} aria-label={title} value={v||''} onChange={e=>set(e.target.value)}>{empty&&<option value="">{empty}</option>}{opts.map(o=>Array.isArray(o)?<option value={o[0]} key={o[0]}>{o[1]}</option>:<option key={o}>{o}</option>)}</select><ChevronDown size={15}/></div>
+function Pick({v,set,opts,title,empty,cls='',icon,id}){
+ return <div className={'pick '+cls}>{icon}<select id={id} title={title} aria-label={title} value={v||''} onChange={e=>set(e.target.value)}>{empty&&<option value="">{empty}</option>}{opts.map(o=>Array.isArray(o)?<option value={o[0]} key={o[0]}>{o[1]}</option>:<option key={o}>{o}</option>)}</select><ChevronDown size={15}/></div>
 }
 function Finder({q,set,placeholder='搜索批次、配方或药物'}){
  return <label className="finder"><Search size={17}/><input value={q} placeholder={placeholder} onChange={e=>set(e.target.value)} aria-label={placeholder}/>{q&&<button title="清除搜索" onClick={()=>set('')}><X size={15}/></button>}</label>
@@ -116,11 +116,21 @@ function Dash({data}){
  </section></div><Records recent={data}/></>
 }
 function Fields({defs,f,change}){
- const placeholders={plga:'如 50:50、75:25',oil:'各溶剂、油相辅料及用量',water:'内外水相的成分及浓度',scope:'仪器类型、倍率',range:'如 D10、D50、D90',medium:'如水、石蜡油',test:'记录计算分母、称样量和校正方式',seen:'记录形态、碎片、复分散过程和观察时间',problem:'异常出现的阶段和现象',action:'相对上一批调整了哪些条件'}
- return <div className="fields">{defs.map(d=>{
- const [k,label,kind]=d,wide=['area','long'].includes(kind),props={id:'f-'+k,value:f[k]||'',placeholder:placeholders[k]||'',onChange:e=>change(k,e.target.value)}
- return <div key={k} className={'field '+(wide?'wide':'')}><label htmlFor={'f-'+k}>{label}{['method','date','code','steps'].includes(k)&&<em> *</em>}</label>
- {wide?<textarea rows={kind==='long'?9:2} {...props}/>:Array.isArray(kind)?<Pick title={label} v={f[k]} opts={kind} set={v=>change(k,v)} empty="请选择"/>:<div className="box"><input {...props} type={unit(d)?'number':kind==='date'?'date':'text'} step="any" maxLength={k==='code'?100:30000}/>{unit(d)&&<span>{unit(d)}</span>}</div>}</div>
+ const placeholders={plga:'输入 PLGA 型号',recipe:'补充其他配方信息',other:'补充其他工艺参数',scope:'仪器类型、倍率',range:'如 D10、D50、D90',medium:'如水、石蜡油',test:'记录计算分母、称样量和校正方式',seen:'记录形态、碎片、复分散过程和观察时间',problem:'异常出现的阶段和现象',action:'相对上一批调整了哪些条件'}
+ return <div className={'fields'+(defs===formula?' formulation':'')}>{defs.map(d=>{
+  const [k,label,kind]=d,wide=['area','long'].includes(kind),id='f-'+k
+  const phase=k==='inner'||k==='outer'
+  const disabled=!!phaseOf[k]&&f[phaseOf[k]]==='无'
+  const props={id,disabled,value:disabled?'':f[k]||'',placeholder:disabled?'不适用':placeholders[k]||'',onChange:e=>change(k,e.target.value)}
+  const opts=k==='method'&&f[k]&&!methods.includes(f[k])?[...methods,[f[k],f[k]+'（历史记录）']]:kind
+  return <div key={k} className={'field '+(wide?'wide':'')+(disabled?' inactive':'')} data-key={k}>
+   <label id={id+'-label'} htmlFor={phase?undefined:id}>{label}{['method','date','code','steps'].includes(k)&&<em> *</em>}</label>
+   {phase?<div role="group" aria-labelledby={id+'-label'} className="phaseOptions">
+    {kind.map(option=><button key={option} type="button" aria-pressed={f[k]===option} onClick={()=>change(k,f[k]===option?'':option)}>{option}</button>)}
+   </div>:wide?<textarea rows={kind==='long'?9:2} {...props}/>:Array.isArray(kind)?
+    <Pick id={id} title={label} v={f[k]} opts={opts} set={v=>change(k,v)} empty={k==='method'?undefined:'请选择'}/>:
+    <div className="box"><input {...props} type={unit(d)?'number':kind==='date'?'date':'text'} step={k==='rinses'?'1':'any'} min={k==='rinses'?'0':undefined} maxLength={k==='code'?100:30000}/>{unit(d)&&<span>{unit(d)}</span>}</div>}
+  </div>
  })}</div>
 }
 function Matrix({title,defs,rows,update}){
@@ -141,10 +151,10 @@ function Photos({photos,update,error}){
 }
 function Editor({initial,close,saved}){
  const {demo,list}=useLab(),[r,set]=state(initial),[tab,page]=state(0),[error,err]=state(''),[busy,wait]=state(''),[confirm,ask]=state('')
- const {f,sop}=r,parts=sections(r),body=useRef(),active=useRef(r),uploaded=useRef(new Map())
+ const {f,sop}=r,parts=sections(r,true),body=useRef(),active=useRef(r),uploaded=useRef(new Map())
  active.current=r
  useEffect(()=>{function leave(e){if(active.current!==initial){e.preventDefault();e.returnValue=''}}window.addEventListener('beforeunload',leave);return()=>{window.removeEventListener('beforeunload',leave);for(const p of active.current.photos)if(p.preview)URL.revokeObjectURL(p.preview)}},[initial])
- function change(k,v){set(old=>({...old,f:{...old.f,[k]:v}}))}
+ function change(k,v){set(old=>({...old,f:updateField(old.f,k,v)}))}
  function visit(i,message='',key){page(i);err(message);body.current?.scrollTo({top:0});requestAnimationFrame(()=>{document.querySelector('.tabs .current')?.scrollIntoView({inline:'nearest',block:'nearest'});if(key)document.getElementById('f-'+key)?.focus()})}
  const cancel=()=>{if(!busy){if(r===initial)close();else ask('leave')}}
  const auto=flags({...r,flags:[]})
@@ -153,8 +163,10 @@ function Editor({initial,close,saved}){
  if(!f.code?.trim()||!f.date||!f.method)return visit(0,'请填写日期、'+(sop?'规程名称':'批次编号')+'和制备工艺。',!f.code?.trim()?'code':'date')
  if(list.some(t=>t.id!==r.id&&t.sop===sop&&t.f.code.toLowerCase()===f.code.trim().toLowerCase()))return visit(0,'编号或规程名称重复，请修改。','code')
  if(sop&&!f.steps?.trim())return visit(0,'请填写操作步骤。','steps')
+ const fields=activeFields(f)
+ if(fields.rinses&&!Number.isInteger(+fields.rinses))return visit(2,'清洗次数请填写非负整数。','rinses')
  for(const [i,[,ds]] of parts.entries())for(const d of ds){
- const v=f[d[0]];if(unit(d)&&v&&(!has(v)||(+v<0&&!['℃','kPa'].includes(unit(d)))))return visit(i,'请核对“'+d[1]+'”的数值。',d[0])
+ const v=fields[d[0]];if(unit(d)&&v&&(!has(v)||(+v<0&&!['℃','kPa'].includes(unit(d)))))return visit(i,'请核对“'+d[1]+'”的数值。',d[0])
  }
  if(!sop){
  if(flags(r).includes('没有成球')&&f.shape&&f.shape!=='没有成球'||['debris','shape','disp','clump'].some((k,i)=>f[k]&&r.flags.includes(concerns[i])&&f[k]!==concerns[i]))return visit(5,'问题标签与显微观察不一致，请核对成球、碎片和分散等记录。')
@@ -174,7 +186,7 @@ function Editor({initial,close,saved}){
  }
  wait('正在保存…')
  const used=row=>Object.values(row).some(v=>v.trim())
- saved(await api('',{...r,photos,uv:r.uv.filter(used),release:r.release.filter(used)}))
+ saved(await api('',{...r,f:fields,photos,uv:r.uv.filter(used),release:r.release.filter(used)}))
  }catch(e){err(e.message);wait('')}
  }
  const generate=()=>{change('steps',steps(f));ask('')}
@@ -233,7 +245,7 @@ function Records({recent}){
  function reset(){query('');filter('');choose('');since('');to('');page(0)}
  return <section className="panel tablepanel"><div className="phead"><h2>{recent?'近期批次':'全部批次'}{!recent&&<small>共 {count} 批</small>}</h2>
  <div className="actions"><Selection/>{recent?<button className="link" onClick={()=>go(1)}>查看全部</button>:<button disabled={!count} className="btn compact" onClick={()=>download((demo?'示例':'')+'微球批次记录.csv',csv(filtered))}><Download size={16}/>导出数据</button>}</div></div>
- {!recent&&<><div className="filters"><Finder q={q} set={v=>{query(v);page(0)}}/><Pick title="工艺筛选" v={method} opts={methods} empty="全部工艺" set={v=>{filter(v);page(0)}}/>
+ {!recent&&<><div className="filters"><Finder q={q} set={v=>{query(v);page(0)}}/><Pick title="工艺筛选" v={method} opts={filterMethods(data)} empty="全部工艺" set={v=>{filter(v);page(0)}}/>
  <Pick title="观察结果筛选" v={issue} opts={['成球良好','部分成球',...concerns,'轻微团聚','待观察']} empty="全部结果" set={v=>{choose(v);page(0)}}/>
  <button className={'btn '+(more||from||until?'chosen':'')} onClick={()=>toggle(!more)}><SlidersHorizontal size={16}/>更多筛选</button></div>
  {more&&<div className="filters dates"><label>从<input type="date" value={from} onChange={e=>{since(e.target.value);page(0)}}/></label><label>到<input type="date" value={until} onChange={e=>{to(e.target.value);page(0)}}/></label><Pick title="排序" v={order} opts={['日期降序','日期升序','编号升序']} set={sort}/><button className="link" onClick={reset}>重置筛选</button></div>}</>}
@@ -247,7 +259,7 @@ function Gallery(){
  const {data,view,zoom,ids,demo}=useLab()
  const [q,query]=state(''),[issue,set]=state(''),[method,select]=state('')
  const items=slides(data.filter(r=>(!issue||flags(r).includes(issue)||r.f.shape===issue)&&match(r,q)&&(!method||r.f.method===method)))
- return <><div className="filters"><Finder q={q} set={query} placeholder="搜索批次或图片说明"/><Pick title="筛选显微图工艺" v={method} opts={methods} set={select} empty="全部工艺"/><Pick title="观察结果" v={issue} empty="全部结果" set={set} opts={['成球良好','部分成球',...concerns.slice(0,4)]}/><Selection/></div>
+ return <><div className="filters"><Finder q={q} set={query} placeholder="搜索批次或图片说明"/><Pick title="筛选显微图工艺" v={method} opts={filterMethods(data)} set={select} empty="全部工艺"/><Pick title="观察结果" v={issue} empty="全部结果" set={set} opts={['成球良好','部分成球',...concerns.slice(0,4)]}/><Selection/></div>
  {items.length?<div className="gallery">{items.map(({r,p},i)=><article key={r.id+p.key} className={'panel tile '+(ids.includes(r.id)?'selected':'')}><button className="tilephoto" onClick={()=>zoom(items,i)}><img loading="lazy" src={src(p)} alt={p.caption||'显微图'}/>{demo&&<span>模拟图</span>}</button>
  <div className="tileinfo"><div className="row"><button className="code" onClick={()=>view(r)}>{r.f.code}</button><CheckBox r={r}/></div><p>{r.f.date} · {r.f.method} · {summary(r)}</p><small>{p.caption||r.f.seen||'未填写图片说明'}</small></div></article>)}</div>:<section className="panel"><Empty title="没有找到图片" desc="可在批次的「显微观察」中添加图片，或调整搜索条件。"/></section>}</>
 }
@@ -266,7 +278,7 @@ function Compare(){
  return <><div className="comparetools"><div className="chips">{list.map(r=><button className="chip chosen" key={r.id} onClick={()=>select(r.id)}>{r.f.code}<X size={14}/></button>)}<button className="btn compact" onClick={()=>pick(true)}><Plus size={16}/>{ids.length?'调整批次':'选择批次'}</button></div><label className="only"><input type="checkbox" checked={diff} onChange={e=>only(e.target.checked)}/>仅看差异</label></div>
  {list.length>=2?<><div className="panel scroll comparepanel"><table className="comparison" style={{minWidth:150+list.length*215}}><thead><tr><th>对比项目</th>{list.map(r=><th key={r.id}><button className="code" onClick={()=>view(r)}>{r.f.code}</button></th>)}</tr></thead>
  <tbody><tr><th>显微图片</th>{list.map(r=><td key={r.id}>{r.photos.length?<div className="comparepics">{r.photos.map(p=><button key={p.key} onClick={()=>zoom(all,all.findIndex(s=>s.r.id===r.id&&s.p.key===p.key))}><img src={src(p)} alt={p.caption||'显微图'}/></button>)}</div>:<p>未上传</p>}<Status r={r}/></td>)}</tr>
- {groups.map(([title,ds],i)=>{
+ {reportGroups.map(([title,ds],i)=>{
  const rows=(i===5?[['flags','问题标签'],...ds]:ds).map(d=>({d,values:fields.map(f=>val(f,d))})).filter(a=>a.values.some(v=>v!=='—')&&(!diff||new Set(a.values).size>1))
  return rows.length?<React.Fragment key={title}><tr className="sectionrow"><th colSpan={list.length+1}>{title}</th></tr>{rows.map(({d,values})=><tr key={d[0]} className={new Set(values).size>1?'changed':''}><th>{d[1]}</th>{values.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</React.Fragment>:null
  })}
@@ -286,12 +298,12 @@ function Analysis(){
  const source=c?.source||bad[0]
  function score(r){
  let a=0
- for(const [k] of [...formula,...processDefs])if(r.f[k]&&r.f[k]===source?.f[k])a+=k==='drug'?5:1
+ for(const [k] of [...reportFormula,...reportProcess])if(r.f[k]&&r.f[k]===source?.f[k])a+=k==='drug'?5:1
  return a+(r.f.method===source?.f.method?8:0)}
  const ref=(c?c.controls:good).slice().sort((a,b)=>score(b)-score(a))[0]
  const advice=issue===concerns[2]?'分别拍摄干燥前、干燥后和加水后的视野，在相同观察时间对比分散性。':issue===concerns[3]?'分别记录洗涤前后及干燥后的团聚情况，标注首次出现的阶段。':'对同一批样品分阶段拍照，标明乳化、固化、洗涤及干燥后何时首次出现异常。'
  const suggestion=!bad.length?'先记录出现该问题的批次，并填写相同工艺下对照批次的观察结果。':c&&ref?'以 '+source.f.code+' 为基准，优先核对「'+c.d[1]+'」。异常批为 '+c.value+'，对照批 '+ref.f.code+' 为 '+val(ref.f,c.d)+'。'+(c.d[0]==='method'||source.f.method!==ref.f.method?'工艺不同，涉及多项变化，建议先限定同一工艺，再寻找可单独调整的条件。':'若两种条件均适用于该处方，下一轮仅改变这一项，其余条件保持一致，各组做平行记录。'):good.length?'现有数据没有区分出明确的条件差异。补齐两组的配方和工艺，优先在相同药物和工艺下进行对照。':'尚无可比对照。选择相同药物和工艺，补录未出现该问题的批次及相同观察项目。'
- return <><div className="filters"><Pick title="制备工艺" opts={methods} empty="全部工艺" v={method} set={v=>{select(v);set(0)}}/><Pick title="药物筛选" opts={[...new Set(data.map(r=>r.f.drug).filter(Boolean))]} empty="全部药物" v={drug} set={v=>{filter(v);set(0)}}/></div>
+ return <><div className="filters"><Pick title="制备工艺" opts={filterMethods(data)} empty="全部工艺" v={method} set={v=>{select(v);set(0)}}/><Pick title="药物筛选" opts={[...new Set(data.map(r=>r.f.drug).filter(Boolean))]} empty="全部药物" v={drug} set={v=>{filter(v);set(0)}}/></div>
  <div className="stats">{concerns.slice(0,4).map(x=><button key={x} className={'panel issue '+(issue===x?'selected':'')} onClick={()=>{choose(x);set(0)}}><span>{x}</span><strong>{hist.filter(r=>flags(r).includes(x)).length}<small>批</small></strong></button>)}</div>
  <section className="panel risk"><div className="phead"><h2>相关条件筛查</h2><small>已观察 {known.length} 批 · 异常 {bad.length} 批 · 未记录 {hist.length-known.length} 批</small></div>
  <div className="note"><Info size={18}/><span>{demo?'当前为模拟数据，分析仅供演示。':''}对比同一参数取该值和取其他值时的问题发生比例。只统计有相应观察和参数的批次，按比例差和样本量排序。不同条件可能同时变化，结果仅提示相关性。</span></div>
@@ -318,7 +330,7 @@ export default function Lab(){
  try{
  let after='',all=[]
  do{const out=await api(after?'?after='+encodeURIComponent(after):'');all=all.concat(out.list);after=out.after}while(after)
- setList(ordered(all))
+ setList(ordered(all.map(normalizeRecord)))
  let pref='';try{pref=localStorage.getItem('lab-source')||''}catch{}
  demoOn(pref?pref==='demo':!all.length)
  }catch(e){setFail(e.message)}finally{ready(true)}
